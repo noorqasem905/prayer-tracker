@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>متابع الطاعات</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<script>tailwind.config={theme:{extend:{fontFamily:{tajawal:['Tajawal','sans-serif']}}}}</script>
+<style>
+body{font-family:'Tajawal',sans-serif;background:#eef2f6;color:#0f172a;-webkit-tap-highlight-color:transparent}
+.btn-choice{transition:all .2s cubic-bezier(.4,0,.2,1)}
+.btn-choice:active{transform:scale(.96)}
+@keyframes slideUp{from{transform:translate(-50%,20px);opacity:0}to{transform:translate(-50%,0);opacity:1}}
+.toast-show{animation:slideUp .3s ease-out forwards}
+@media print{
+ body{background:#fff!important;padding:0!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ .no-print,#toast,#confirm-modal,#student-detail-modal,#view-daily,#view-lock,#admin-subnav,#admin-title,header,#view-admin>div:not(#stats-card){display:none!important}
+ #stats-card{display:block!important}
+ #report-table-wrap{display:block!important}
+ #report-cards-container{display:none!important}
+ #stats-chart{max-height:none!important;overflow:visible!important}
+ #view-admin>div{box-shadow:none!important;border:0!important}
+}
+</style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col pb-20 md:pb-8">
+
+<header class="no-print bg-white/90 backdrop-blur-md border-b border-emerald-100 sticky top-0 z-30 shadow-sm">
+ <div class="max-w-4xl mx-auto px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+  <div class="flex items-center gap-3">
+   <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-700 text-white flex items-center justify-center shadow-md shadow-emerald-200 shrink-0">
+    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+   </div>
+   <div>
+    <h1 class="text-lg font-extrabold text-emerald-900 leading-tight">متابع الطاعات</h1>
+    <p class="text-xs text-slate-600 font-medium">الصلوات • الأذكار • بر الوالدين</p>
+   </div>
+  </div>
+  <nav id="main-nav" class="hidden flex bg-slate-100 p-1 rounded-xl w-full sm:w-auto">
+   <button id="tab-daily" onclick="switchTab('daily')" class="flex-1 sm:flex-none px-5 py-2 rounded-lg text-sm font-bold transition-all">المتابعة اليومية</button>
+   <button id="tab-admin" onclick="switchTab('admin')" class="flex-1 sm:flex-none px-5 py-2 rounded-lg text-sm font-bold transition-all">لوحة المشرف</button>
+   <button id="btn-logout" onclick="logout()" class="hidden px-4 py-2 rounded-lg text-sm font-bold text-rose-600 hover:bg-rose-50 transition">تسجيل الخروج</button>
+  </nav>
+ </div>
+</header>
+
+<main class="max-w-4xl mx-auto px-4 py-5 w-full flex-1">
+
+<!-- ========== المتابعة اليومية ========== -->
+<section id="view-daily" class="hidden space-y-5">
+ <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-emerald-200/70 space-y-4">
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+   <div>
+    <label for="student-select" class="block text-sm font-bold text-slate-700 mb-1.5">اختر الطالب:</label>
+    <select id="student-select" onchange="handleStudentChange()" class="w-full bg-emerald-50/50 border border-emerald-200 text-emerald-950 font-bold text-base rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-emerald-500"></select>
+   </div>
+   <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+    <div class="flex items-center justify-between text-xs font-bold mb-1.5">
+     <span class="text-slate-600">نسبة إنجاز اليوم</span>
+     <span id="daily-progress-text" class="text-emerald-700 text-sm">0%</span>
+    </div>
+    <div class="w-full bg-slate-200 rounded-full h-2.5 overflow-hidden"><div id="daily-progress-bar" class="bg-gradient-to-l from-emerald-500 to-teal-500 h-2.5 rounded-full transition-all duration-300" style="width:0%"></div></div>
+   </div>
+  </div>
+  <div class="pt-3 border-t border-slate-100">
+   <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+    <span class="text-sm font-bold text-slate-700">تاريخ المتابعة:</span>
+    <span id="unsaved-badge" role="status" class="hidden text-xs font-bold text-amber-800 bg-amber-100 border border-amber-200 px-2.5 py-1 rounded-full">● تغييرات غير محفوظة</span>
+    <span id="date-range-badge" class="text-xs font-medium text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-100"></span>
+   </div>
+   <div class="flex items-center gap-2">
+    <button id="btn-prev-date" onclick="changeDateByOffset(-1)" class="p-3 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-700 disabled:opacity-40 disabled:pointer-events-none transition shrink-0" title="اليوم السابق" aria-label="اليوم السابق">
+     <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+    </button>
+    <select id="date-select" onchange="handleDateSelectChange()" class="flex-1 bg-white border border-slate-200 text-slate-800 font-bold text-sm sm:text-base rounded-xl px-3 py-3 text-center focus:outline-none focus:ring-2 focus:ring-emerald-500"></select>
+    <button id="btn-next-date" onclick="changeDateByOffset(1)" class="p-3 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-700 disabled:opacity-40 disabled:pointer-events-none transition shrink-0" title="اليوم التالي" aria-label="اليوم التالي">
+     <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+    </button>
+   </div>
+  </div>
+ </div>
+
+ <div id="no-students-alert" class="hidden bg-amber-50 border border-amber-200 text-amber-800 rounded-2xl p-6 text-center">
+  <p class="font-bold text-lg mb-2">لا يوجد طلاب مسجلين حالياً</p>
+  <p class="text-sm mb-4">انتقل إلى لوحة المشرف لإضافة أسماء الطلاب وتحديد فترة المتابعة.</p>
+  <button onclick="switchTab('admin')" class="bg-amber-600 hover:bg-amber-700 text-white font-bold px-5 py-2.5 rounded-xl text-sm transition">الذهاب للوحة المشرف</button>
+ </div>
+ <div id="no-days-alert" class="hidden bg-amber-50 border border-amber-200 text-amber-800 rounded-2xl p-6 text-center">
+  <p class="font-bold text-lg mb-2">لا توجد أيام متاحة للمتابعة</p>
+  <p class="text-sm mb-4">جميع أيام الفترة معطّلة. فعّل يوماً واحداً على الأقل من لوحة المشرف.</p>
+  <button onclick="switchTab('admin')" class="bg-amber-600 hover:bg-amber-700 text-white font-bold px-5 py-2.5 rounded-xl text-sm transition">الذهاب للوحة المشرف</button>
+ </div>
+
+ <div id="tracking-form-container" class="space-y-5">
+  <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-emerald-200/70">
+   <div class="flex items-center justify-between mb-4">
+    <h2 class="text-base sm:text-lg font-extrabold text-emerald-950 flex items-center gap-2"><span class="w-2.5 h-6 bg-emerald-500 rounded-full inline-block"></span>الصلوات المفروضة</h2>
+    <span class="text-xs text-slate-500 font-medium">اضغط لتحديد حالة كل صلاة</span>
+   </div>
+   <div id="prayers-list" class="space-y-3"></div>
+  </div>
+
+  <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-emerald-200/70">
+   <h2 class="text-base sm:text-lg font-extrabold text-emerald-950 flex items-center gap-2 mb-4"><span class="w-2.5 h-6 bg-teal-500 rounded-full inline-block"></span>الأذكار اليومية</h2>
+   <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+    <div class="bg-slate-50/80 border border-slate-100 rounded-xl p-3.5 flex flex-col gap-3">
+     <div><h3 class="font-bold text-slate-800">أذكار الصباح</h3><p class="text-xs text-slate-600">بعد الفجر حتى الضحى</p></div>
+     <div class="grid grid-cols-2 gap-2" id="athkar-morning-btns">
+      <button type="button" onclick="setAthkar('morning',true)" data-val="true">تم</button>
+      <button type="button" onclick="setAthkar('morning',false)" data-val="false">لم يتم</button>
+     </div>
+    </div>
+    <div class="bg-slate-50/80 border border-slate-100 rounded-xl p-3.5 flex flex-col gap-3">
+     <div><h3 class="font-bold text-slate-800">أذكار المساء</h3><p class="text-xs text-slate-600">بعد العصر حتى أول الليل</p></div>
+     <div class="grid grid-cols-2 gap-2" id="athkar-evening-btns">
+      <button type="button" onclick="setAthkar('evening',true)" data-val="true">تم</button>
+      <button type="button" onclick="setAthkar('evening',false)" data-val="false">لم يتم</button>
+     </div>
+    </div>
+   </div>
+  </div>
+
+  <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-emerald-200/70 space-y-4">
+   <h2 class="text-base sm:text-lg font-extrabold text-emerald-950 flex items-center gap-2"><span class="w-2.5 h-6 bg-rose-400 rounded-full inline-block"></span>بر الوالدين</h2>
+   <div class="grid grid-cols-2 gap-3" id="birr-btns">
+    <button type="button" onclick="setBirr('done')" data-val="done">تم</button>
+    <button type="button" onclick="setBirr('reminder')" data-val="reminder">يحتاج تذكير</button>
+   </div>
+   <div>
+    <label for="birr-note" class="block text-xs font-bold text-slate-600 mb-1.5">ملاحظة ولي الأمر (اختياري):</label>
+    <textarea id="birr-note" rows="2" maxlength="500" oninput="markDirty()" placeholder="اكتب ملاحظة قصيرة أو كلمة تشجيعية للطالب..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition resize-none"></textarea>
+   </div>
+  </div>
+
+  <div class="pt-1 space-y-2.5">
+   <button onclick="saveDailyRecord()" class="w-full bg-gradient-to-l from-emerald-600 to-emerald-700 hover:from-emerald-700 hover:to-emerald-800 active:scale-[0.99] text-white font-extrabold text-base sm:text-lg py-4 rounded-2xl shadow-lg shadow-emerald-200/80 transition">حفظ المتابعة</button>
+   <button onclick="askResetDay()" class="w-full border border-rose-200 text-rose-600 hover:bg-rose-50 font-bold text-sm py-2.5 rounded-xl transition">إعادة تعيين اليوم</button>
+   <p id="last-saved-info" class="text-center text-xs text-slate-500 font-medium"></p>
+  </div>
+ </div>
+</section>
+
+<!-- ========== تسجيل الدخول ========== -->
+<section id="view-lock" class="hidden">
+ <form id="lock-form" dir="ltr" autocomplete="on" class="max-w-sm mx-auto bg-white rounded-2xl p-6 shadow-sm border border-emerald-200/70 space-y-4">
+  <div dir="rtl" class="text-right">
+   <h2 class="text-lg font-extrabold text-emerald-950">تسجيل الدخول</h2>
+   <p class="text-xs text-slate-600 mt-1">أدخل بيانات حسابك للمتابعة. الحسابات ينشئها المشرف.</p>
+  </div>
+  <div>
+   <label for="lock-user" dir="rtl" class="block text-right text-sm font-bold text-slate-700 mb-1.5">اسم المستخدم</label>
+   <input id="lock-user" name="username" type="text" autocomplete="username" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-emerald-500">
+  </div>
+  <div>
+   <label for="lock-pin" dir="rtl" class="block text-right text-sm font-bold text-slate-700 mb-1.5">كلمة المرور</label>
+   <div class="flex gap-2">
+    <input id="lock-pin" name="password" type="password" autocomplete="current-password" required class="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-emerald-500">
+    <button type="button" onclick="togglePin('lock-pin',this)" class="px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold shrink-0">إظهار</button>
+   </div>
+  </div>
+  <p id="lock-error" role="alert" dir="rtl" class="hidden text-right text-sm font-bold text-rose-600 bg-rose-50 border border-rose-100 rounded-xl px-3 py-2"></p>
+  <button type="submit" dir="rtl" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-3 rounded-xl transition">دخول</button>
+ </form>
+</section>
+
+<!-- ========== لوحة المشرف ========== -->
+<section id="view-admin" class="hidden space-y-6">
+
+ <h2 id="admin-title" class="no-print text-xl font-extrabold text-emerald-950">لوحة المشرف</h2>
+
+ <div id="admin-subnav" class="no-print hidden flex flex-wrap gap-1.5 bg-slate-200/70 p-1.5 rounded-2xl">
+  <button type="button" data-sub="reports" onclick="switchAdminSub('reports')" class="admin-sub-btn px-4 py-2 rounded-xl text-sm font-bold bg-white text-emerald-700 shadow-sm">التقارير</button>
+  <button type="button" data-sub="schedule" onclick="switchAdminSub('schedule')" class="admin-sub-btn px-4 py-2 rounded-xl text-sm font-bold text-slate-600 hover:text-emerald-700">الفترة والطلاب</button>
+  <button type="button" data-sub="users" onclick="switchAdminSub('users')" class="admin-sub-btn px-4 py-2 rounded-xl text-sm font-bold text-slate-600 hover:text-emerald-700">الحسابات</button>
+   </div>
+
+ <div data-admin-section="schedule" class="no-print bg-white rounded-2xl p-5 shadow-sm border border-emerald-200/70 space-y-4">
+  <div>
+   <h2 class="text-base sm:text-lg font-extrabold text-emerald-950 flex items-center gap-2 mb-1"><span class="w-2.5 h-6 bg-emerald-600 rounded-full inline-block"></span>إعداد فترة المتابعة</h2>
+   <p class="text-xs text-slate-600">حدد البداية والنهاية، ثم عطّل الأيام التي لا تريد ظهورها (العطل مثلاً).</p>
+  </div>
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+   <div><label for="admin-start-date" class="block text-sm font-bold text-slate-700 mb-1.5">تاريخ البداية:</label>
+    <input type="date" id="admin-start-date" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"></div>
+   <div><label for="admin-end-date" class="block text-sm font-bold text-slate-700 mb-1.5">تاريخ النهاية:</label>
+    <input type="date" id="admin-end-date" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"></div>
+  </div>
+  <button onclick="saveDateSettings()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-3 rounded-xl text-sm transition">حفظ فترة المتابعة</button>
+
+  <div class="pt-4 border-t border-slate-100">
+   <div class="flex items-center justify-between gap-2 mb-2">
+    <h3 class="text-sm font-bold text-slate-700">الأيام المفعّلة <span id="days-count" class="text-xs font-medium text-slate-500"></span></h3>
+    <div class="flex items-center gap-3"><button type="button" onclick="enableAllDays()" class="text-xs font-bold text-emerald-700 hover:underline">تفعيل الكل</button><button type="button" onclick="disableAllDays()" class="text-xs font-bold text-rose-600 hover:underline">تعطيل الكل</button></div>
+   </div>
+   <div id="days-grid" class="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-7 gap-2"></div>
+  </div>
+
+  <div class="pt-4 border-t border-slate-100">
+   <label class="flex items-center justify-between gap-3 cursor-pointer bg-slate-50 border border-slate-100 rounded-xl p-3.5">
+    <span><span class="font-bold text-slate-800 block">تفعيل صلاة الفجر</span><span class="text-xs text-slate-600">عند التعطيل لا تظهر في المتابعة ولا تُحسب في النسب والتقارير.</span></span>
+    <input id="fajr-toggle" type="checkbox" class="sr-only peer" onchange="toggleFajr()">
+    <span class="w-11 h-6 bg-slate-300 rounded-full peer-checked:bg-emerald-600 relative transition shrink-0 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-500 after:content-[''] after:absolute after:top-0.5 after:right-0.5 after:w-5 after:h-5 after:bg-white after:rounded-full after:transition peer-checked:after:-translate-x-5"></span>
+   </label>
+  </div>
+ </div>
+
+ <div data-admin-section="schedule" class="no-print bg-white rounded-2xl p-5 shadow-sm border border-emerald-200/70">
+  <h2 class="text-base sm:text-lg font-extrabold text-emerald-950 flex items-center gap-2 mb-4"><span class="w-2.5 h-6 bg-teal-600 rounded-full inline-block"></span>إدارة الطلاب</h2>
+  <div class="flex gap-2 mb-4">
+   <input type="text" id="new-student-name" maxlength="60" placeholder="أدخل اسم الطالب الجديد..." onkeypress="if(event.key==='Enter')addStudent()" class="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white">
+   <button onclick="addStudent()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-5 py-3 rounded-xl text-sm shrink-0 transition">إضافة</button>
+  </div>
+  <div id="admin-students-list" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5"></div>
+ </div>
+
+
+ <div data-admin-section="users" class="no-print bg-white rounded-2xl p-5 shadow-sm border border-emerald-200/70 space-y-4">
+  <div>
+   <h2 class="text-base sm:text-lg font-extrabold text-emerald-950 flex items-center gap-2 mb-1"><span class="w-2.5 h-6 bg-slate-500 rounded-full inline-block"></span>حسابات المستخدمين</h2>
+   <p class="text-xs text-slate-600">المشرف وحده ينشئ الحسابات ويربط ولي الأمر بأبنائه. لا يوجد تسجيل عام.</p>
+  </div>
+  <input id="users-search" type="search" oninput="renderUsers()" placeholder="بحث سريع في الحسابات..." aria-label="بحث في الحسابات" class="w-full sm:w-72 bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white">
+  <form id="user-form" autocomplete="off" class="space-y-3 bg-slate-50 border border-slate-100 rounded-xl p-4">
+   <div id="user-form-title" class="text-sm font-bold text-slate-700">حساب جديد</div>
+   <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+    <div><label for="u-name" class="block text-xs font-bold text-slate-600 mb-1">الاسم المعروض</label>
+     <input id="u-name" maxlength="60" required class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"></div>
+    <div><label for="u-username" class="block text-xs font-bold text-slate-600 mb-1">اسم المستخدم (إنجليزي)</label>
+     <input id="u-username" dir="ltr" autocomplete="off" required pattern="[A-Za-z0-9_.\-]{3,32}" class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-sm text-left focus:outline-none focus:ring-2 focus:ring-emerald-500"></div>
+    <div><label for="u-pass" class="block text-xs font-bold text-slate-600 mb-1">كلمة المرور (8 خانات على الأقل)</label>
+     <div class="flex gap-2"><input id="u-pass" dir="ltr" type="password" autocomplete="new-password" minlength="8" required class="flex-1 min-w-0 bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-sm text-left focus:outline-none focus:ring-2 focus:ring-emerald-500">
+     <button type="button" onclick="togglePin('u-pass',this)" class="px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold shrink-0">إظهار</button></div></div>
+    <div><label for="u-role" class="block text-xs font-bold text-slate-600 mb-1">الدور</label>
+     <select id="u-role" onchange="syncRoleUI()" class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500">
+      <option value="parent">ولي أمر</option><option value="supervisor">مشرف</option></select></div>
+   </div>
+   <div id="u-students-wrap"><div class="text-xs font-bold text-slate-600 mb-1.5">الطلاب المرتبطون بهذا الحساب</div><div id="u-students" class="grid grid-cols-2 sm:grid-cols-3 gap-2"></div></div>
+   <label class="flex items-center gap-2 text-sm font-medium text-slate-700"><input id="u-active" type="checkbox" checked class="accent-emerald-600">الحساب مفعّل</label>
+   <div class="flex flex-wrap gap-2">
+    <button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-5 py-2.5 rounded-xl text-sm transition">حفظ الحساب</button>
+    <button type="button" id="u-cancel" onclick="resetUserForm()" class="hidden border border-slate-200 text-slate-600 hover:bg-slate-100 font-bold px-5 py-2.5 rounded-xl text-sm transition">إلغاء التعديل</button>
+   </div>
+  </form>
+  <div id="users-list" class="space-y-2"></div>
+ </div>
+
+ <div id="stats-card" data-admin-section="reports" class="bg-white rounded-2xl p-5 shadow-sm border border-emerald-200/70 space-y-5">
+  <div>
+   <h2 class="text-base sm:text-lg font-extrabold text-emerald-950 flex items-center gap-2"><span class="w-2.5 h-6 bg-indigo-500 rounded-full inline-block"></span>الإحصائيات ومتابعة الطلاب</h2>
+   <p id="report-period-subtitle" class="text-xs text-slate-600 mt-1"></p>
+  </div>
+  <div class="no-print space-y-3">
+   <div id="period-btns" class="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl">
+    <button type="button" data-p="daily" onclick="setPeriod('daily')">يومي</button>
+    <button type="button" data-p="weekly" onclick="setPeriod('weekly')">أسبوعي</button>
+    <button type="button" data-p="monthly" onclick="setPeriod('monthly')">شهري</button>
+   </div>
+   <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+    <div><label id="stats-ref-label" for="stats-ref" class="block text-xs font-bold text-slate-600 mb-1">اختر اليوم</label>
+     <select id="stats-ref" onchange="ST.ref=this.value;loadStats()" class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"></select></div>
+    <div><label for="stats-search" class="block text-xs font-bold text-slate-600 mb-1">بحث باسم الطالب</label>
+     <input id="stats-search" type="search" oninput="onSearch(this.value)" placeholder="اكتب الاسم..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"></div>
+    <div><label for="stats-sort" class="block text-xs font-bold text-slate-600 mb-1">الترتيب</label>
+     <select id="stats-sort" onchange="ST.sort=this.value;loadStats()" class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500">
+      <option value="pct">حسب نسبة الإنجاز</option><option value="name">حسب الاسم</option></select></div>
+   </div>
+  </div>
+  <div id="stats-export" class="no-print flex flex-wrap gap-2">
+   <button type="button" onclick="exportCSV()" class="px-4 py-2 rounded-xl bg-white border border-emerald-300 text-emerald-700 hover:bg-emerald-50 font-bold text-sm transition">تصدير التقرير CSV</button>
+   <button type="button" onclick="window.print()" class="px-4 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 font-bold text-sm transition">طباعة التقرير</button>
+  </div>
+  <div id="stats-cards" class="grid grid-cols-2 md:grid-cols-3 gap-3"></div>
+  <div>
+   <div class="flex items-center justify-between gap-2 mb-2">
+    <h3 class="text-sm font-bold text-slate-700">مخطط المقارنة (نسبة الإنجاز)</h3>
+    <select id="chart-mode" aria-label="نوع المقارنة" onchange="ST.chart=this.value;renderReport()" class="no-print bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs font-bold">
+     <option value="students">بين الطلاب</option><option value="days">بين الأيام</option></select>
+   </div>
+   <div id="stats-chart" class="space-y-2 max-h-72 overflow-y-auto"></div>
+  </div>
+  <div id="report-table-wrap" class="hidden md:block overflow-x-auto rounded-xl border border-slate-100">
+   <table class="w-full text-sm text-right">
+    <thead id="report-table-head" class="bg-slate-50 text-slate-600 font-bold border-b border-slate-100"></thead>
+    <tbody id="report-table-body" class="divide-y divide-slate-100"></tbody>
+   </table>
+  </div>
+  <div id="report-cards-container" class="md:hidden space-y-3"></div>
+ </div>
+</section>
+</main>
+
+<div id="toast" class="no-print fixed bottom-6 left-1/2 -translate-x-1/2 z-50 hidden">
+ <div id="toast-inner" role="status" class="bg-emerald-800 text-white px-5 py-3 rounded-2xl shadow-xl text-sm font-bold whitespace-nowrap"><span id="toast-message"></span></div>
+</div>
+
+<div id="confirm-modal" class="fixed inset-0 z-50 hidden bg-slate-900/40 flex items-center justify-center p-4" role="dialog" aria-modal="true">
+ <div class="bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl border border-slate-100 text-center space-y-4">
+  <div>
+   <h3 id="confirm-title" class="text-lg font-extrabold text-slate-900"></h3>
+   <p id="confirm-modal-text" class="text-sm text-slate-600 mt-1.5 leading-relaxed"></p>
+  </div>
+  <div class="flex gap-2.5 pt-2">
+   <button onclick="closeConfirm(true)" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm transition">إلغاء</button>
+   <button id="confirm-ok-btn" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm transition"></button>
+  </div>
+ </div>
+</div>
+
+<div id="student-detail-modal" class="no-print fixed inset-0 z-50 hidden bg-slate-900/40 flex items-center justify-center p-3 sm:p-4" role="dialog" aria-modal="true" onclick="if(event.target===this)closeStudentDetail()">
+ <div class="bg-white rounded-2xl w-full max-w-2xl max-h-[88vh] flex flex-col shadow-2xl border border-emerald-200 overflow-hidden">
+  <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3 bg-emerald-50/60">
+   <div><h3 id="sd-title" class="text-lg font-extrabold text-emerald-950">تفاصيل الطالب</h3><p id="sd-subtitle" class="text-xs text-slate-600 mt-0.5"></p></div>
+   <button type="button" onclick="closeStudentDetail()" class="p-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 transition" aria-label="إغلاق"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg></button>
+  </div>
+  <div class="p-4 sm:p-5 overflow-y-auto space-y-4">
+   <div id="sd-kpis" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
+   <div><h4 class="text-sm font-bold text-slate-800 mb-2">السجل اليومي خلال الفترة</h4><div id="sd-days-list" class="space-y-2.5"></div></div>
+  </div>
+  <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end"><button type="button" onclick="closeStudentDetail()" class="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm transition">إغلاق</button></div>
+ </div>
+</div>
+
+<script>
+// ===== الثوابت والحالة =====
+const KEY = 'student_prayer_tracker_data_v1';
+const ALL_PRAYERS = [
+ {id:'fajr',name:'الفجر',hint:'الصبح'},{id:'dhuhr',name:'الظهر',hint:'الظهيرة'},
+ {id:'asr',name:'العصر',hint:'المساء الأول'},{id:'maghrib',name:'المغرب',hint:'الغروب'},
+ {id:'isha',name:'العشاء',hint:'الليل'}
+];
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const $ = id => document.getElementById(id);
+
+const TAB_ON = 'flex-1 sm:flex-none px-5 py-2 rounded-lg text-sm font-bold transition-all bg-white text-emerald-700 shadow-sm';
+const TAB_OFF = 'flex-1 sm:flex-none px-5 py-2 rounded-lg text-sm font-bold transition-all text-slate-600 hover:text-emerald-700';
+
+function formatDateISO(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
+function parseISO(s){const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)}
+const WEEKDAYS=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+function formatDateArabic(s,short){
+ const [y,m,d]=s.split('-'),w=WEEKDAYS[parseISO(s).getDay()];
+ return short?`${w.replace(/^ال/,'')} ${d}/${m}`:`${w} ${y}/${m}/${d}`;
+}
+
+// ===== الحالة والاتصال بالخادم =====
+let adminSub='reports';
+let me=null,S=null,users=[],editingUserId=null,ST_DATA=null,qTimer=null;
+let currentStudentId=null,availableDates=[],currentDateISO='',currentFormRecord=createEmptyRecord();
+let dirty=false,confirmCb=null,cancelCb=null,toastTimer=null;
+function createEmptyRecord(){return {prayers:{fajr:null,dhuhr:null,asr:null,maghrib:null,isha:null},athkar:{morning:null,evening:null},birr:null,note:'',updatedAt:null}}
+const isSup=()=>!!me&&me.role==='supervisor';
+const activePrayers=()=>ALL_PRAYERS.filter(p=>p.id!=='fajr'||(S&&S.settings.fajrEnabled));
+const itemsPerDay=()=>activePrayers().length+3;
+function generateDateRange(a,b){const o=[],c=parseISO(a),e=parseISO(b);while(c<=e&&o.length<366){o.push(formatDateISO(c));c.setDate(c.getDate()+1)}return o}
+async function api(method,url,body){
+ const r=await fetch(url,{method,credentials:'same-origin',headers:body!==undefined?{'Content-Type':'application/json'}:{},body:body!==undefined?JSON.stringify(body):undefined});
+ let d=null;try{d=await r.json()}catch(e){}
+ if(r.status===401&&me&&url!=='/api/login')showLogin('انتهت الجلسة. سجّل الدخول من جديد.');
+ if(!r.ok)throw new Error((d&&d.error)||'حدث خطأ غير متوقع');
+ return d;
+}
+async function safe(fn){try{return await fn()}catch(e){showToast(e.message||'حدث خطأ',true)}}
+
+// ===== مؤكّد عام (نافذة تأكيد) =====
+function openConfirm(title,text,okLabel,onOk,onCancel){
+ $('confirm-title').textContent=title;$('confirm-modal-text').textContent=text;$('confirm-ok-btn').textContent=okLabel;
+ confirmCb=onOk;cancelCb=onCancel||null;$('confirm-modal').classList.remove('hidden');
+}
+function closeConfirm(cancelled){
+ const c=cancelCb;$('confirm-modal').classList.add('hidden');confirmCb=null;cancelCb=null;
+ if(cancelled&&c)c();
+}
+$('confirm-ok-btn').onclick=()=>{const f=confirmCb;closeConfirm(false);if(f)f()};
+
+function markDirty(){dirty=true;updateDirtyUI()}
+function updateDirtyUI(){$('unsaved-badge').classList.toggle('hidden',!dirty)}
+function guard(fn,onCancel){
+ if(!dirty){fn();return}
+ openConfirm('تغييرات غير محفوظة','لديك تغييرات لم تُحفظ. هل تريد تجاهلها والمتابعة؟','تجاهل ومتابعة',()=>{dirty=false;fn()},onCancel);
+}
+window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
+
+// ===== الدخول والتنقل =====
+function showLogin(msg){
+ me=null;S=null;dirty=false;updateDirtyUI();
+ $('main-nav').classList.add('hidden');$('btn-logout').classList.add('hidden');showView('lock');
+ const e=$('lock-error');if(msg){e.textContent=msg;e.classList.remove('hidden')}else e.classList.add('hidden');
+}
+async function enter(){
+ S=await api('GET','/api/state');
+ $('main-nav').classList.remove('hidden');$('btn-logout').classList.remove('hidden');
+ $('tab-admin').textContent=isSup()?'لوحة المشرف':'الإحصائيات';
+ $('admin-title').textContent=isSup()?'لوحة المشرف':'إحصائيات أبنائي';
+ adminSub='reports';switchAdminSub('reports');
+ currentStudentId=S.students[0]?.id??null;currentDateISO='';ST_DATA=null;ST.ref='';
+ showView('daily');await renderDailyView();
+}
+async function boot(){try{const r=await api('GET','/api/me');me=r.user;await enter()}catch(e){showLogin(me?e.message:'')}}
+$('lock-form').addEventListener('submit',async e=>{
+ e.preventDefault();const pw=$('lock-pin'),err=$('lock-error');
+ try{const r=await api('POST','/api/login',{username:$('lock-user').value.trim(),password:pw.value});me=r.user;pw.value='';pw.type='password';err.classList.add('hidden');await enter()}
+ catch(ex){err.textContent=ex.message;err.classList.remove('hidden');pw.select()}
+});
+function logout(){guard(async()=>{await safe(()=>api('POST','/api/logout',{}));showLogin()})}
+function togglePin(id,btn){const i=$(id),show=i.type==='password';i.type=show?'text':'password';btn.textContent=show?'إخفاء':'إظهار'}
+function showView(v){
+ ['daily','lock','admin'].forEach(n=>$('view-'+n).classList.toggle('hidden',n!==v));
+ $('tab-daily').className=v==='daily'?TAB_ON:TAB_OFF;
+ $('tab-admin').className=v!=='daily'?TAB_ON:TAB_OFF;
+}
+function switchTab(tab){guard(()=>safe(async()=>{if(tab==='admin'){showView('admin');await renderAdminView()}else{showView('daily');await renderDailyView()}}))}
+
+function switchAdminSub(sub){
+ adminSub=isSup()?sub:'reports';
+ $('admin-subnav').classList.toggle('hidden',!isSup());
+ $('stats-export').classList.toggle('hidden',!isSup());
+ document.querySelectorAll('#view-admin [data-admin-section]').forEach(el=>el.classList.toggle('hidden',el.dataset.adminSection!==adminSub));
+ document.querySelectorAll('.admin-sub-btn').forEach(b=>{b.className='admin-sub-btn px-4 py-2 rounded-xl text-sm font-bold transition '+(b.dataset.sub===adminSub?'bg-white text-emerald-700 shadow-sm':'text-slate-600 hover:text-emerald-700')});
+}
+
+// ===== المتابعة اليومية =====
+async function renderDailyView(){await safe(async()=>{
+ S=await api('GET','/api/state');availableDates=S.enabledDates;
+ if(!availableDates.includes(currentDateISO)){const t=formatDateISO(new Date());currentDateISO=availableDates.includes(t)?t:(availableDates[0]||'')}
+ const noS=!S.students.length,noD=!availableDates.length;
+ $('no-students-alert').classList.toggle('hidden',!noS);
+ $('no-days-alert').classList.toggle('hidden',noS||!noD);
+ $('tracking-form-container').classList.toggle('hidden',noS||noD);
+ if(!S.students.some(s=>s.id===currentStudentId))currentStudentId=S.students[0]?.id??null;
+ const ss=$('student-select');ss.innerHTML='';
+ S.students.forEach(s=>{const o=document.createElement('option');o.value=s.id;o.textContent=s.name;ss.appendChild(o)});
+ ss.value=currentStudentId??'';
+ const ds=$('date-select');ds.innerHTML='';
+ availableDates.forEach(d=>{const o=document.createElement('option');o.value=d;o.textContent=formatDateArabic(d);ds.appendChild(o)});
+ ds.value=currentDateISO;
+ $('date-range-badge').textContent=`من ${S.settings.startDate} إلى ${S.settings.endDate} (${availableDates.length} يوم مفعّل)`;
+ const i=availableDates.indexOf(currentDateISO);
+ $('btn-prev-date').disabled=i<=0;$('btn-next-date').disabled=i===-1||i>=availableDates.length-1;
+ dirty=false;updateDirtyUI();
+ if(noS||noD)return;
+ const r=await api('GET',`/api/records?student_id=${currentStudentId}&day=${currentDateISO}`);
+ currentFormRecord=r.record||createEmptyRecord();
+ renderPrayersUI();renderAthkarUI();renderBirrUI();updateDailyProgress();
+ $('last-saved-info').textContent=currentFormRecord.updatedAt?`آخر حفظ: ${new Date(currentFormRecord.updatedAt).toLocaleTimeString('ar-JO',{hour:'2-digit',minute:'2-digit'})}`:'لم يتم حفظ متابعة لهذا اليوم بعد.';
+})}
+function syncSelects(){$('student-select').value=currentStudentId??'';$('date-select').value=currentDateISO}
+const PB='btn-choice py-2.5 px-1 rounded-xl text-xs sm:text-sm font-bold border ';
+function renderPrayersUI(){
+ const box=$('prayers-list');box.innerHTML='';
+ activePrayers().forEach(p=>{
+  const v=currentFormRecord.prayers[p.id];
+  const row=document.createElement('div');
+  row.className='bg-slate-50/80 border border-slate-100 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5';
+  const on=(k,c)=>v===k?c:'bg-white text-slate-700 border-slate-300 hover:border-slate-400';
+  row.innerHTML=`
+   <div class="flex items-center gap-2.5">
+    <div class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 font-extrabold text-xs flex items-center justify-center shrink-0">${p.name.charAt(0)}</div>
+    <div><h3 class="font-bold text-slate-800 text-sm sm:text-base">${p.name}</h3><p class="text-[11px] text-slate-500">${p.hint}</p></div>
+   </div>
+   <div class="grid grid-cols-3 gap-1.5 sm:gap-2 sm:w-[340px]">
+    <button type="button" onclick="setPrayer('${p.id}','mosque')" aria-pressed="${v==='mosque'}" class="${PB+on('mosque','bg-emerald-700 text-white border-emerald-700 shadow-sm')}">في المسجد</button>
+    <button type="button" onclick="setPrayer('${p.id}','home')" aria-pressed="${v==='home'}" class="${PB+on('home','bg-sky-700 text-white border-sky-700 shadow-sm')}">في البيت</button>
+    <button type="button" onclick="setPrayer('${p.id}','missed')" aria-pressed="${v==='missed'}" class="${PB+on('missed','bg-rose-600 text-white border-rose-600 shadow-sm')}">قضاء / فاتت</button>
+   </div>`;
+  box.appendChild(row);
+ });
+}
+function renderAthkarUI(){
+ ['morning','evening'].forEach(t=>{
+  const v=currentFormRecord.athkar[t];
+  $(`athkar-${t}-btns`).querySelectorAll('button').forEach(b=>{
+   const bv=b.dataset.val==='true';
+   b.className='btn-choice py-2.5 rounded-xl font-bold text-sm border '+(v===bv?(bv?'bg-emerald-700 text-white border-emerald-700 shadow-sm':'bg-rose-600 text-white border-rose-600 shadow-sm'):'bg-white text-slate-700 border-slate-300 hover:border-slate-400');
+  });
+ });
+}
+function renderBirrUI(){
+ const v=currentFormRecord.birr;
+ $('birr-btns').querySelectorAll('button').forEach(b=>{
+  const bv=b.dataset.val;
+  b.className='btn-choice py-3 rounded-xl font-bold text-sm sm:text-base border '+(v===bv?(bv==='done'?'bg-emerald-700 text-white border-emerald-700 shadow-sm':'bg-amber-600 text-white border-amber-600 shadow-sm'):'bg-white text-slate-700 border-slate-300 hover:border-slate-400');
+ });
+ $('birr-note').value=currentFormRecord.note||'';
+}
+function setPrayer(id,st){currentFormRecord.prayers[id]=st;renderPrayersUI();updateDailyProgress();markDirty()}
+function setAthkar(t,st){currentFormRecord.athkar[t]=st;renderAthkarUI();updateDailyProgress();markDirty()}
+function setBirr(st){currentFormRecord.birr=st;renderBirrUI();updateDailyProgress();markDirty()}
+
+function updateDailyProgress(){
+ let score=0;
+ activePrayers().forEach(p=>{const s=currentFormRecord.prayers[p.id];if(s==='mosque'||s==='home')score++});
+ if(currentFormRecord.athkar.morning===true)score++;
+ if(currentFormRecord.athkar.evening===true)score++;
+ if(currentFormRecord.birr==='done')score++;
+ const pct=Math.round(score/itemsPerDay()*100);
+ $('daily-progress-text').textContent=pct+'%';
+ $('daily-progress-bar').style.width=pct+'%';
+}
+function handleStudentChange(){const v=+$('student-select').value;guard(()=>{currentStudentId=v;return renderDailyView()},syncSelects)}
+function handleDateSelectChange(){const v=$('date-select').value;guard(()=>{currentDateISO=v;return renderDailyView()},syncSelects)}
+function changeDateByOffset(o){const n=availableDates.indexOf(currentDateISO)+o;if(n>=0&&n<availableDates.length)guard(()=>{currentDateISO=availableDates[n];return renderDailyView()})}
+async function saveDailyRecord(){
+ if(!currentStudentId||!currentDateISO)return;
+ currentFormRecord.note=$('birr-note').value.trim().slice(0,500);
+ await safe(async()=>{
+  const r=await api('PUT','/api/records',{student_id:currentStudentId,day:currentDateISO,record:currentFormRecord});
+  currentFormRecord=r.record;dirty=false;updateDirtyUI();
+  $('last-saved-info').textContent=`آخر حفظ: ${new Date(r.record.updatedAt).toLocaleTimeString('ar-JO',{hour:'2-digit',minute:'2-digit'})}`;
+  showToast('تم حفظ المتابعة بنجاح');
+ });
+}
+function askResetDay(){
+ const s=S.students.find(x=>x.id===currentStudentId);if(!s)return;
+ openConfirm('إعادة تعيين اليوم',`سيتم مسح متابعة «${s.name}» ليوم ${formatDateArabic(currentDateISO)} نهائياً.`,'نعم، امسح',()=>safe(async()=>{
+  await api('DELETE',`/api/records?student_id=${s.id}&day=${currentDateISO}`);await renderDailyView();showToast('تمت إعادة تعيين اليوم');
+ }));
+}
+
+// ===== لوحة المشرف =====
+async function renderAdminView(){await safe(async()=>{
+ S=await api('GET','/api/state');
+ if(isSup()){
+  $('admin-start-date').value=S.settings.startDate;$('admin-end-date').value=S.settings.endDate;$('fajr-toggle').checked=S.settings.fajrEnabled;
+  renderDaysGrid();renderAdminStudents();resetUserForm();await loadUsers();
+ }
+ switchAdminSub(adminSub);
+ await loadStats();
+})}
+async function saveSettings(patch,msg){await safe(async()=>{await api('PUT','/api/settings',patch);S=await api('GET','/api/state');renderDaysGrid();await loadStats();showToast(msg)})}
+function saveDateSettings(){
+ const a=$('admin-start-date').value,b=$('admin-end-date').value;
+ if(!a||!b)return showToast('حدد تاريخ البداية والنهاية',true);
+ if(a>b)return showToast('تاريخ البداية يجب أن يسبق تاريخ النهاية',true);
+ saveSettings({startDate:a,endDate:b},'تم تحديث فترة المتابعة');
+}
+function toggleFajr(){const on=$('fajr-toggle').checked;saveSettings({fajrEnabled:on},on?'تم تفعيل صلاة الفجر':'تم تعطيل صلاة الفجر')}
+function renderDaysGrid(){
+ const g=$('days-grid');g.innerHTML='';
+ const off=new Set(S.disabledDays),all=generateDateRange(S.settings.startDate,S.settings.endDate);
+ all.forEach(d=>{
+  const on=!off.has(d),b=document.createElement('button');
+  b.type='button';b.title=formatDateArabic(d);b.textContent=formatDateArabic(d,true);b.setAttribute('aria-pressed',on);
+  b.className='btn-choice py-2 px-1 rounded-lg text-xs font-bold border '+(on?'bg-emerald-50 text-emerald-800 border-emerald-300':'bg-slate-100 text-slate-500 border-slate-200 line-through');
+  b.onclick=()=>toggleDay(d);g.appendChild(b);
+ });
+ $('days-count').textContent=`(${all.filter(d=>!off.has(d)).length} من ${all.length})`;
+}
+async function setDisabled(list,msg){await safe(async()=>{await api('PUT','/api/days',{disabled:list});S=await api('GET','/api/state');renderDaysGrid();await loadStats();if(msg)showToast(msg)})}
+function toggleDay(d){const a=S.disabledDays.slice(),i=a.indexOf(d);if(i>=0)a.splice(i,1);else a.push(d);setDisabled(a)}
+function enableAllDays(){setDisabled([],'تم تفعيل كل الأيام')}
+function disableAllDays(){setDisabled(generateDateRange(S.settings.startDate,S.settings.endDate),'تم تعطيل كل الأيام')}
+
+function renderAdminStudents(){
+ const box=$('admin-students-list');box.innerHTML='';
+ if(!S.students.length){box.innerHTML='<p class="text-sm text-slate-500 col-span-full text-center py-4">لا يوجد طلاب حالياً. أضف أول طالب من الأعلى.</p>';return}
+ S.students.forEach(s=>{
+  const c=document.createElement('div');
+  c.className='flex items-center justify-between bg-slate-50 border border-slate-100 rounded-xl px-3.5 py-2.5';
+  c.innerHTML=`<span class="font-bold text-slate-800 text-sm">${escapeHTML(s.name)}</span><button onclick="askDeleteStudent(${s.id})" class="px-2.5 py-1 text-xs font-bold text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition" aria-label="حذف الطالب">حذف</button>`;
+  box.appendChild(c);
+ });
+}
+async function refreshStudents(){S=await api('GET','/api/state');renderAdminStudents();renderUserStudentChecks();await loadUsers();await loadStats()}
+async function addStudent(){
+ const inp=$('new-student-name'),name=inp.value.trim().slice(0,60);
+ if(!name)return showToast('اكتب اسم الطالب أولاً',true);
+ await safe(async()=>{await api('POST','/api/students',{name});inp.value='';await refreshStudents();showToast(`تمت إضافة «${name}»`)});
+}
+function askDeleteStudent(id){
+ const s=S.students.find(x=>x.id===id);if(!s)return;
+ openConfirm('تأكيد حذف الطالب',`هل أنت متأكد من حذف «${s.name}» وجميع سجلاته؟`,'نعم، حذف',()=>safe(async()=>{await api('DELETE','/api/students/'+id);await refreshStudents();showToast('تم حذف الطالب')}));
+}
+
+// ===== الحسابات =====
+const checkedIds=()=>[...document.querySelectorAll('#u-students input:checked')].map(i=>+i.value);
+function renderUserStudentChecks(sel=checkedIds()){
+ $('u-students').innerHTML=S.students.map(s=>`<label class="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" value="${s.id}" ${sel.includes(s.id)?'checked':''} class="accent-emerald-600">${escapeHTML(s.name)}</label>`).join('')||'<p class="text-xs text-slate-500 col-span-full">أضف طلاباً أولاً.</p>';
+}
+function syncRoleUI(){$('u-students-wrap').classList.toggle('hidden',$('u-role').value!=='parent')}
+async function loadUsers(){users=(await api('GET','/api/users')).users;renderUsers();renderUserStudentChecks()}
+function renderUsers(){
+ const box=$('users-list');box.innerHTML='';
+ const q=($('users-search').value||'').trim().toLowerCase();
+ const list=q?users.filter(u=>u.displayName.toLowerCase().includes(q)||u.username.toLowerCase().includes(q)):users;
+ if(!list.length){box.innerHTML='<p class="text-sm text-slate-600 text-center py-3">لا توجد حسابات مطابقة.</p>';return}
+ list.forEach(u=>{
+  const names=u.studentIds.map(i=>S.students.find(s=>s.id===i)?.name).filter(Boolean),d=document.createElement('div');
+  d.className='flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-100 rounded-xl px-3.5 py-2.5';
+  d.innerHTML=`<div class="min-w-0"><div class="font-bold text-slate-800 text-sm">${escapeHTML(u.displayName)} <span dir="ltr" class="text-xs font-medium text-slate-500">${escapeHTML(u.username)}</span></div>
+   <div class="text-xs text-slate-600">${u.role==='supervisor'?'مشرف':'ولي أمر'}${u.active?'':' • معطّل'}${names.length?' • '+escapeHTML(names.join('، ')):''}</div></div>
+   <div class="flex gap-1.5"><button onclick="editUser(${u.id})" class="px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-50 rounded-lg transition">تعديل</button>${u.id===me.id?'':`<button onclick="askDeleteUser(${u.id})" class="px-3 py-1.5 text-xs font-bold text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition">حذف</button>`}</div>`;
+  box.appendChild(d);
+ });
+}
+function resetUserForm(){
+ editingUserId=null;$('user-form').reset();$('u-username').disabled=false;$('u-pass').required=true;
+ $('u-cancel').classList.add('hidden');$('user-form-title').textContent='حساب جديد';$('u-active').checked=true;
+ if(S)renderUserStudentChecks([]);syncRoleUI();
+}
+function editUser(id){
+ const u=users.find(x=>x.id===id);if(!u)return;
+ editingUserId=id;$('u-name').value=u.displayName;$('u-username').value=u.username;$('u-username').disabled=true;
+ $('u-pass').value='';$('u-pass').required=false;$('u-role').value=u.role;$('u-active').checked=u.active;
+ renderUserStudentChecks(u.studentIds);syncRoleUI();$('u-cancel').classList.remove('hidden');
+ $('user-form-title').textContent='تعديل الحساب (اترك كلمة المرور فارغة لإبقائها)';$('user-form').scrollIntoView({behavior:'smooth',block:'center'});
+}
+$('user-form').addEventListener('submit',async e=>{
+ e.preventDefault();
+ const b={displayName:$('u-name').value.trim(),role:$('u-role').value,active:$('u-active').checked,studentIds:checkedIds()},pw=$('u-pass').value;
+ if(pw)b.password=pw;
+ await safe(async()=>{
+  if(editingUserId)await api('PUT','/api/users/'+editingUserId,b);else{b.username=$('u-username').value.trim();await api('POST','/api/users',b)}
+  resetUserForm();await loadUsers();showToast('تم حفظ الحساب');
+ });
+});
+function askDeleteUser(id){
+ const u=users.find(x=>x.id===id);if(!u)return;
+ openConfirm('حذف الحساب',`سيُحذف حساب «${u.displayName}» نهائياً.`,'نعم، حذف',()=>safe(async()=>{await api('DELETE','/api/users/'+id);await loadUsers();showToast('تم حذف الحساب')}));
+}
+
+// ===== الإحصائيات (من الخادم) =====
+const statsQuery=()=>`period=${ST.period}&ref=${encodeURIComponent(ST.ref)}&sort=${ST.sort}&q=${encodeURIComponent(ST.q)}`;
+async function loadStats(){await safe(async()=>{ST_DATA=await api('GET','/api/stats?'+statsQuery());ST.ref=ST_DATA.ref;renderReport()})}
+const dayNum=s=>{const [y,m,d]=s.split('-').map(Number);return Math.round(Date.UTC(y,m-1,d)/864e5)};
+const REF_LABEL={daily:'اختر اليوم',weekly:'اختر الأسبوع',monthly:'اختر الشهر'};
+// يجمّع الأيام المفعّلة: يوم/أسبوع (7 أيام متتالية من بداية الفترة)/شهر، وقيمة كل خيار = آخر يوم فيه
+function refGroups(period,enabled){
+ if(period==='daily')return enabled.map(d=>({value:d,label:formatDateArabic(d),members:[d]}));
+ const g=new Map(),base=dayNum(S&&S.settings?S.settings.startDate:(enabled[0]||'1970-01-01'));
+ enabled.forEach(d=>{const k=period==='weekly'?Math.floor((dayNum(d)-base)/7):d.slice(0,7);if(!g.has(k))g.set(k,[]);g.get(k).push(d)});
+ return [...g.values()].map(m=>{
+  const last=m[m.length-1];
+  if(period==='monthly')return {value:last,members:m,label:`${parseISO(last).toLocaleDateString('ar-JO',{month:'long',year:'numeric'})} (${m.length} يوم)`};
+  const w=enabled.filter(d=>dayNum(d)>dayNum(last)-7&&d<=last); // نفس نافذة الأيام السبعة التي يحسبها الخادم
+  return {value:last,members:m,label:`من ${w[0]} إلى ${w[w.length-1]} (${w.length} ${w.length===1?'يوم':'أيام'})`};
+ });
+}
+function fillRefOptions(rs,enabled){
+ const gs=refGroups(ST.period,enabled);rs.innerHTML='';
+ gs.forEach(g=>{const o=document.createElement('option');o.value=g.value;o.textContent=g.label;rs.appendChild(o)});
+ const cur=gs.find(g=>g.members.includes(ST.ref));
+ rs.value=cur?cur.value:(gs.length?gs[gs.length-1].value:'');
+ $('stats-ref-label').textContent=REF_LABEL[ST.period];
+}
+function setPeriod(p){
+ ST.period=p;
+ if(ST_DATA){const gs=refGroups(p,ST_DATA.enabledDates),cur=gs.find(g=>g.members.includes(ST.ref))||gs[gs.length-1];if(cur)ST.ref=cur.value}
+ loadStats();
+}
+function onSearch(v){ST.q=v;clearTimeout(qTimer);qTimer=setTimeout(loadStats,250)}
+// ===== الإحصائيات والتقرير =====
+const ST={period:'daily',ref:'',q:'',sort:'pct',chart:'students'};
+const PERIOD_NAME={daily:'يومي',weekly:'أسبوعي',monthly:'شهري'};
+const STAT_TXT={mosque:['المسجد','text-emerald-700 bg-emerald-50'],home:['البيت','text-sky-700 bg-sky-50'],missed:['فائتة','text-rose-600 bg-rose-50']};
+function periodLabel(dates){
+ if(!dates.length)return 'لا توجد أيام مفعّلة';
+ if(ST.period==='daily')return formatDateArabic(dates[0]);
+ if(ST.period==='weekly')return `من ${dates[0]} إلى ${dates[dates.length-1]}`;
+ return parseISO(dates[0]).toLocaleDateString('ar-JO',{month:'long',year:'numeric'});
+}
+function renderReport(){
+ const D=ST_DATA;if(!D)return;
+ const {dates,days,rows,act}=D,vis=rows,daily=ST.period==='daily';
+ const rs=$('stats-ref');rs.innerHTML='';
+ fillRefOptions(rs,D.enabledDates);
+ $('stats-sort').value=ST.sort;$('chart-mode').value=ST.chart;
+ document.querySelectorAll('#period-btns button').forEach(b=>{b.className='py-2 rounded-lg text-sm font-bold transition '+(b.dataset.p===ST.period?'bg-white text-emerald-700 shadow-sm':'text-slate-600')});
+ $('report-period-subtitle').textContent=`${PERIOD_NAME[ST.period]} • ${periodLabel(dates)} • ${days} يوم مفعّل • ${act.length} صلوات يومياً`;
+
+ const K=D.cards;
+ const cards=[['متوسط الالتزام',K.avg+'%','text-emerald-700'],['صلوات في المسجد',K.mosque,'text-emerald-700'],['صلوات في البيت',K.home,'text-sky-700'],['صلوات فائتة',K.missed,'text-rose-600'],['نسبة الأذكار',K.athkarPct+'%','text-teal-700'],['نسبة بر الوالدين',K.birrPct+'%','text-amber-700']];
+ $('stats-cards').innerHTML=cards.map(c=>`<div class="bg-slate-50 border border-slate-100 rounded-xl p-3 text-center"><div class="text-xl font-extrabold ${c[2]}">${c[1]}</div><div class="text-xs text-slate-600 mt-0.5">${c[0]}</div></div>`).join('');
+
+ // المخطط (البيانات من الخادم)
+ const items=ST.chart==='days'&&days>1?D.chart.days.map(i=>({l:formatDateArabic(i.d,true),p:i.p})):D.chart.students;
+ const barColor=p=>p>=85?'from-emerald-600 to-teal-600':p>=60?'from-sky-600 to-cyan-600':p>=40?'from-amber-500 to-orange-500':'from-rose-500 to-rose-600';
+ const badgeColor=p=>p>=85?'bg-emerald-100 text-emerald-900 border-emerald-300':p>=60?'bg-sky-100 text-sky-900 border-sky-300':p>=40?'bg-amber-100 text-amber-900 border-amber-300':'bg-rose-100 text-rose-900 border-rose-300';
+ $('stats-chart').innerHTML=items.length?items.map((i,idx)=>`<div class="bg-slate-50 border border-slate-300/70 rounded-xl px-3 py-2.5 flex items-center gap-3">
+   <span class="w-7 h-6 rounded-lg bg-white border border-slate-300 text-slate-700 text-[11px] font-extrabold flex items-center justify-center shrink-0 tabular-nums">#${idx+1}</span>
+   <span class="w-20 sm:w-28 shrink-0 truncate text-xs sm:text-sm font-bold text-slate-900">${escapeHTML(i.l)}</span>
+   <div class="flex-1 bg-slate-200 rounded-full h-3 overflow-hidden"><div class="h-3 rounded-full bg-gradient-to-l ${barColor(i.p)} transition-all duration-300" style="width:${Math.max(0,Math.min(100,i.p))}%"></div></div>
+   <span class="min-w-[3.25rem] text-center px-2 py-0.5 rounded-lg border text-xs font-extrabold tabular-nums shrink-0 ${badgeColor(i.p)}">${i.p}%</span></div>`).join(''):'<p class="text-sm text-slate-600 text-center py-4">لا توجد بيانات للعرض</p>';
+
+ // الجدول والبطاقات
+ const th=(t,c='')=>`<th class="py-3 px-3 text-center ${c}">${t}</th>`;
+ const tag=v=>STAT_TXT[v]?`<span class="px-2 py-0.5 rounded-md text-xs font-bold ${STAT_TXT[v][1]}">${STAT_TXT[v][0]}</span>`:'<span class="text-slate-400">—</span>';
+ const yn=v=>v===true?'<span class="text-emerald-700 font-bold">تم</span>':v===false?'<span class="text-rose-600 font-bold">لم يتم</span>':'<span class="text-slate-400">—</span>';
+ const birrT=v=>v==='done'?'<span class="text-emerald-700 font-bold">تم</span>':v==='reminder'?'<span class="text-amber-600 font-bold">يحتاج تذكير</span>':'<span class="text-slate-400">—</span>';
+ const bar=p=>`<div class="inline-flex items-center gap-2"><div class="w-16 bg-slate-200 rounded-full h-2 overflow-hidden"><div class="bg-emerald-500 h-2 rounded-full" style="width:${p}%"></div></div><span class="font-extrabold text-xs text-slate-700 w-9 text-left">${p}%</span></div>`;
+ $('report-table-head').innerHTML='<tr>'+(daily
+  ?th('الترتيب')+'<th class="py-3 px-3">الطالب</th>'+act.map(p=>th(p.name)).join('')+th('أذكار الصباح')+th('أذكار المساء')+th('بر الوالدين')+'<th class="py-3 px-3">الملاحظة</th>'+th('الإنجاز')
+  :th('الترتيب')+'<th class="py-3 px-3">الطالب</th>'+th('في المسجد','text-emerald-700')+th('في البيت','text-sky-700')+th('فائتة','text-rose-600')+th('الأذكار','text-teal-700')+th('بر الوالدين','text-amber-700')+th('الإنجاز'))+'</tr>';
+ const tb=$('report-table-body'),cc=$('report-cards-container');tb.innerHTML='';cc.innerHTML='';
+ if(!vis.length||!days){
+  const m=!days?'لا توجد أيام مفعّلة ضمن هذه الفترة':'لا يوجد طلاب مطابقون';
+  tb.innerHTML=`<tr><td colspan="12" class="text-center py-6 text-slate-500">${m}</td></tr>`;
+  cc.innerHTML=`<p class="text-center py-6 text-slate-500 text-sm">${m}</p>`;return;
+ }
+ vis.forEach(r=>{
+  const nm=escapeHTML(r.name),c=r.rec||{},tr=document.createElement('tr'),card=document.createElement('div');
+  tr.className='hover:bg-slate-50/70';
+  card.className='bg-slate-50/80 border border-slate-100 rounded-xl p-4 space-y-3';
+  const head=`<div class="flex items-center justify-between gap-2"><button type="button" onclick="openStudentDetail(${r.id})" class="font-extrabold text-emerald-900 hover:underline text-right">#${r.rank} ${nm}</button><div class="flex items-center gap-1.5"><span class="text-xs font-extrabold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">${r.pct}% إنجاز</span><button type="button" onclick="openStudentDetail(${r.id})" class="no-print text-[11px] font-bold px-2 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-700 hover:bg-emerald-50">التفاصيل</button></div></div><div class="w-full bg-slate-200 rounded-full h-2 overflow-hidden"><div class="bg-emerald-500 h-2 rounded-full" style="width:${r.pct}%"></div></div>`;
+  if(daily){
+   const note=c.note?escapeHTML(c.note):'';
+   tr.innerHTML=`<td class="py-3 px-3 text-center font-bold text-slate-600">${r.rank}</td><td class="py-3 px-3 font-bold"><button type="button" onclick="openStudentDetail(${r.id})" class="text-emerald-900 hover:text-emerald-700 hover:underline font-bold">${nm}</button></td>`
+    +act.map(p=>`<td class="py-3 px-3 text-center">${tag(c.prayers?.[p.id])}</td>`).join('')
+    +`<td class="py-3 px-3 text-center">${yn(c.athkar?.morning)}</td><td class="py-3 px-3 text-center">${yn(c.athkar?.evening)}</td><td class="py-3 px-3 text-center">${birrT(c.birr)}</td><td class="py-3 px-3 text-xs text-slate-600 min-w-[8rem]">${note||'<span class="text-slate-400">—</span>'}</td><td class="py-3 px-3 text-center">${bar(r.pct)}</td>`;
+   card.innerHTML=head+`<div class="flex flex-wrap gap-1.5 text-xs">`+act.map(p=>`<span class="bg-white border border-slate-100 rounded-lg px-2 py-1">${p.name}: ${tag(c.prayers?.[p.id])}</span>`).join('')+`</div>
+    <div class="grid grid-cols-3 gap-2 text-xs text-center"><div class="bg-white rounded-lg p-2 border border-slate-100">صباح<br>${yn(c.athkar?.morning)}</div><div class="bg-white rounded-lg p-2 border border-slate-100">مساء<br>${yn(c.athkar?.evening)}</div><div class="bg-white rounded-lg p-2 border border-slate-100">بر الوالدين<br>${birrT(c.birr)}</div></div>`
+    +(note?`<p class="text-xs text-slate-600 bg-white rounded-lg p-2 border border-slate-100">${note}</p>`:'');
+  }else{
+   tr.innerHTML=`<td class="py-3 px-3 text-center font-bold text-slate-600">${r.rank}</td><td class="py-3 px-3 font-bold"><button type="button" onclick="openStudentDetail(${r.id})" class="text-emerald-900 hover:text-emerald-700 hover:underline font-bold">${nm}</button></td>
+    <td class="py-3 px-3 text-center font-bold text-emerald-700">${r.mosque}</td><td class="py-3 px-3 text-center font-bold text-sky-700">${r.home}</td><td class="py-3 px-3 text-center font-bold text-rose-600">${r.missed}</td>
+    <td class="py-3 px-3 text-center font-bold text-teal-700">${r.athkar} / ${days*2}</td><td class="py-3 px-3 text-center font-bold text-amber-700">${r.birr} / ${days}</td><td class="py-3 px-3 text-center">${bar(r.pct)}</td>`;
+   card.innerHTML=head+`<div class="grid grid-cols-3 gap-2 text-center text-xs"><div class="bg-white rounded-lg p-2 border border-slate-100"><div class="font-extrabold text-emerald-700 text-sm">${r.mosque}</div>في المسجد</div><div class="bg-white rounded-lg p-2 border border-slate-100"><div class="font-extrabold text-sky-700 text-sm">${r.home}</div>في البيت</div><div class="bg-white rounded-lg p-2 border border-slate-100"><div class="font-extrabold text-rose-600 text-sm">${r.missed}</div>فائتة</div></div>
+    <div class="grid grid-cols-2 gap-2 text-xs"><div class="bg-white rounded-lg p-2 border border-slate-100 flex justify-between px-3"><span class="text-slate-600">الأذكار</span><b class="text-teal-700">${r.athkar} / ${days*2}</b></div><div class="bg-white rounded-lg p-2 border border-slate-100 flex justify-between px-3"><span class="text-slate-600">بر الوالدين</span><b class="text-amber-700">${r.birr} / ${days}</b></div></div>`;
+  }
+  tb.appendChild(tr);cc.appendChild(card);
+ });
+}
+
+// ===== تفاصيل طالب على حدة (السجلات عبر GET /api/records، والصلاحيات يتحقق منها الخادم) =====
+async function openStudentDetail(sid){
+ const D=ST_DATA,row=D&&D.rows.find(r=>r.id===sid);if(!row)return;
+ await safe(async()=>{
+  const {dates,days,act}=D,per=act.length+3,today=formatDateISO(new Date());
+  const recs=await Promise.all(dates.map(d=>api('GET',`/api/records?student_id=${sid}&day=${d}`).then(r=>r.record)));
+  let mosque=0,home=0,missed=0,done=0;
+  const tag=v=>STAT_TXT[v]?`<span class="px-2 py-0.5 rounded-md text-[11px] font-bold ${STAT_TXT[v][1]}">${STAT_TXT[v][0]}</span>`:'<span class="text-slate-500 text-[11px]">—</span>';
+  const yn=v=>v===true?'<span class="text-emerald-700 font-bold">تم</span>':v===false?'<span class="text-rose-600 font-bold">لم يتم</span>':'<span class="text-slate-500">—</span>';
+  const birrT=v=>v==='done'?'<span class="text-emerald-700 font-bold">تم</span>':v==='reminder'?'<span class="text-amber-700 font-bold">يحتاج تذكير</span>':'<span class="text-slate-500">—</span>';
+  const cards=dates.map((d,i)=>({d,r:recs[i]})).reverse().map(({d,r})=>{
+   let dd=0;
+   if(r){
+    act.forEach(p=>{const v=r.prayers?.[p.id];if(v==='mosque'){mosque++;dd++}else if(v==='home'){home++;dd++}else if(v==='missed')missed++});
+    if(r.athkar?.morning===true)dd++;if(r.athkar?.evening===true)dd++;if(r.birr==='done')dd++;
+    done+=dd;
+   }
+   const note=r&&r.note?escapeHTML(r.note):'';
+   return `<div class="bg-slate-50 border border-slate-300/70 rounded-xl p-3 space-y-2">
+    <div class="flex items-center justify-between gap-2"><span class="font-bold text-slate-900 text-xs sm:text-sm">${formatDateArabic(d)}${d===today?' (اليوم)':''}</span><span class="text-xs font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 tabular-nums">${per?Math.round(dd/per*100):0}%</span></div>
+    <div class="flex flex-wrap gap-1.5 text-[11px]">${act.map(p=>`<span class="bg-white border border-slate-200 rounded-lg px-2 py-1">${p.name}: ${tag(r&&r.prayers?.[p.id])}</span>`).join('')}</div>
+    <div class="grid grid-cols-3 gap-2 text-[11px] text-center"><div class="bg-white rounded-lg p-1.5 border border-slate-200">صباح: ${yn(r&&r.athkar?.morning)}</div><div class="bg-white rounded-lg p-1.5 border border-slate-200">مساء: ${yn(r&&r.athkar?.evening)}</div><div class="bg-white rounded-lg p-1.5 border border-slate-200">بر الوالدين: ${birrT(r&&r.birr)}</div></div>
+    ${note?`<p class="text-[11px] text-slate-700 bg-white rounded-lg p-2 border border-slate-200">${note}</p>`:''}</div>`;
+  }).join('');
+  $('sd-title').textContent=`تقرير الطالب: ${row.name}`;
+  $('sd-subtitle').textContent=`${PERIOD_NAME[ST.period]} • ${periodLabel(dates)} • ${days} يوم مفعّل`;
+  $('sd-kpis').innerHTML=[['الإنجاز الكلي',(days*per?Math.round(done/(days*per)*100):0)+'%','text-emerald-700'],['في المسجد',mosque,'text-emerald-700'],['في البيت',home,'text-sky-700'],['فائتة',missed,'text-rose-600']]
+   .map(k=>`<div class="bg-slate-50 border border-slate-300/70 rounded-xl p-2.5 text-center"><div class="text-lg font-extrabold ${k[2]} tabular-nums">${k[1]}</div><div class="text-[11px] text-slate-600">${k[0]}</div></div>`).join('');
+  $('sd-days-list').innerHTML=cards||'<p class="text-sm text-slate-600 text-center py-4">لا توجد أيام مفعّلة ضمن هذه الفترة.</p>';
+  $('student-detail-modal').classList.remove('hidden');
+ });
+}
+function closeStudentDetail(){$('student-detail-modal').classList.add('hidden')}
+
+// ===== النسخ الاحتياطي والتصدير (من الخادم) =====
+function downloadUrl(u){const a=document.createElement('a');a.href=u;document.body.appendChild(a);a.click();a.remove()}
+function exportCSV(){downloadUrl('/api/export/csv?'+statsQuery());showToast('جارٍ تنزيل التقرير')}
+// ===== مساعدات =====
+function showToast(msg,isErr=false){
+ const t=$('toast');$('toast-message').textContent=msg;
+ $('toast-inner').className=(isErr?'bg-rose-700':'bg-emerald-800')+' text-white px-5 py-3 rounded-2xl shadow-xl text-sm font-bold max-w-[90vw]';
+ t.classList.remove('hidden','toast-show');void t.offsetWidth;t.classList.add('toast-show');
+ clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.add('hidden'),2800);
+}
+function escapeHTML(s){
+ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
+}
+window.addEventListener('DOMContentLoaded',boot);
+</script>
+</body>
+</html>
