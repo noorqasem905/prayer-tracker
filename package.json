@@ -1,1 +1,16 @@
-{"name":"tabe3-altaat","version":"1.0.0","private":true,"scripts":{"start":"node server.js"},"engines":{"node":">=22.13"}}
+
+{
+  "name": "tabe3-altaat",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "pg": "^8.16.3"
+  }
+}
+
