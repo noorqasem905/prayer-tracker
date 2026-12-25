@@ -2,6 +2,7 @@
 // متابع الطاعات: دالة Vercel Serverless واحدة تخدم كل مسارات /api/* فوق Supabase PostgreSQL
 const crypto=require('node:crypto');
 const {Pool,types}=require('pg');
+const bcrypt=require('bcryptjs');
 types.setTypeParser(1082,v=>v); // DATE تبقى نصاً YYYY-MM-DD بلا تحويل منطقة زمنية
 
 const pool=global.__tabe3Pool||(global.__tabe3Pool=new Pool({
@@ -19,7 +20,20 @@ const fail=(s,m)=>{throw new HttpError(s,m)};
 const sha=s=>crypto.createHash('sha256').update(s).digest('hex');
 const scrypt=(pw,salt)=>new Promise((ok,no)=>crypto.scrypt(pw,salt,64,(e,k)=>e?no(e):ok(k)));
 const hashPw=async pw=>{const s=crypto.randomBytes(16);return`scrypt$${s.toString('hex')}$${(await scrypt(pw,s)).toString('hex')}`};
-const checkPw=async(pw,h)=>{const[,s,k]=h.split('$');return crypto.timingSafeEqual(await scrypt(pw,Buffer.from(s,'hex')),Buffer.from(k,'hex'))};
+// يدعم: scrypt$salt$key (صيغة التطبيق) و bcrypt ($2a$/$2b$/$2y$ من pgcrypto). أي تجزئة تالفة = رفض بدل خطأ 500.
+async function checkPw(pw,h){
+  try{
+    if(typeof pw!=='string'||typeof h!=='string'||!h)return false;
+    if(/^\$2[aby]\$\d{2}\$/.test(h))return await bcrypt.compare(pw,h.replace(/^\$2y\$/,'$2a$'));
+    if(h.startsWith('scrypt$')){
+      const[,s,k]=h.split('$'),salt=Buffer.from(s||'','hex'),want=Buffer.from(k||'','hex');
+      if(!salt.length||want.length!==64)return false;
+      const got=await scrypt(pw,salt);
+      return got.length===want.length&&crypto.timingSafeEqual(got,want);
+    }
+    return false;
+  }catch(e){console.error('checkPw failed:',e.code||e.message);return false}
+}
 let DUMMY;const dummy=async()=>DUMMY||(DUMMY=await hashPw('dummy-password'));
 const ISO=/^\d{4}-\d{2}-\d{2}$/,P=['fajr','dhuhr','asr','maghrib','isha'];
 const PRAYERS=[['fajr','الفجر'],['dhuhr','الظهر'],['asr','العصر'],['maghrib','المغرب'],['isha','العشاء']].map(([id,name])=>({id,name}));
@@ -135,12 +149,14 @@ function parseBackup(b){
 const ROUTES=[];const route=(m,p,fn)=>ROUTES.push([m,new RegExp('^'+p+'$'),fn]);
 route('POST','/api/login',async c=>{
   const ip=(c.req.headers['x-forwarded-for']||'').split(',')[0].trim()||c.req.socket.remoteAddress||'unknown';
-  await throttle(ip);const{username,password}=c.body||{};
+  try{await throttle(ip)}catch(e){if(e instanceof HttpError)throw e;console.error('throttle failed (login continues):',e.message)}
+  const{username,password}=c.body||{};
   if(typeof username!=='string'||typeof password!=='string')fail(400,'أدخل اسم المستخدم وكلمة المرور');
   await bootstrap();
   const u=await one('SELECT * FROM users WHERE lower(username)=lower($1) AND active',[username.trim()]);
   const ok=await checkPw(password,u?u.password_hash:await dummy());if(!u||!ok)fail(401,'اسم المستخدم أو كلمة المرور غير صحيحة');
-  await run('DELETE FROM login_attempts WHERE ip=$1',[ip]);await run('DELETE FROM sessions WHERE expires_at<now()');
+  if(/^\$2[aby]\$/.test(u.password_hash))await run('UPDATE users SET password_hash=$1 WHERE id=$2',[await hashPw(password),u.id]).catch(()=>{}); // ترقية bcrypt إلى scrypt بصمت
+  await run('DELETE FROM login_attempts WHERE ip=$1',[ip]).catch(()=>{});await run('DELETE FROM sessions WHERE expires_at<now()');
   const t=crypto.randomBytes(32).toString('hex');await run("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '7 days')",[sha(t),u.id]);
   c.cookie=`sid=${t}; ${cookieFlags()}; Max-Age=604800`;return{user:pubUser(u)};
 });
