@@ -4,6 +4,7 @@ const crypto=require('node:crypto');
 const {Pool,types}=require('pg');
 const bcrypt=require('bcryptjs');
 types.setTypeParser(1082,v=>v); // DATE تبقى نصاً YYYY-MM-DD بلا تحويل منطقة زمنية
+types.setTypeParser(20, v => Number(v)); // BIGINT يتحول إلى رقم بدل نص
 
 const pool=global.__tabe3Pool||(global.__tabe3Pool=new Pool({
   connectionString:process.env.DATABASE_URL,max:1,idleTimeoutMillis:10000,connectionTimeoutMillis:8000,
